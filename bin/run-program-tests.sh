@@ -41,6 +41,7 @@ run_program() {
         moves=0
         while IFS=$'\t' read -r name line <&3; do
             echo "${name}:${line}" >> "${work_dir}/received"
+            case "${name}" in @*) continue ;; esac
             case "${name}" in
                 can_move)
                     if [[ "${moves}" -lt 2 ]]; then printf 'ok\ttrue\n' >&4; else printf 'ok\tfalse\n' >&4; fi
@@ -81,7 +82,7 @@ check_build_output() {
     fi
 }
 
-expected_calls="program_started:0 can_move:6 move:7 can_move:6 move:7 can_move:6 turn_left:11 "
+expected_calls="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') program_started:0 can_move:6 move:7 can_move:6 move:7 can_move:6 turn_left:11 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -114,7 +115,7 @@ check_build_output "unknown-word" "5: no-such-word"
 echo "unknown-word: a run of a program that was never built"
 run_program 'ok'
 check "unknown-word: run exit code" "${program_exit_code}" 1
-check "unknown-word: calls" "${received}" ""
+check "unknown-word: calls" "${received}" "$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') "
 
 echo "wrong-stack-effect: the build fails and names the line"
 build_program program-tests/wrong-stack-effect

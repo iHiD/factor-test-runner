@@ -71,6 +71,8 @@ The program inherits them, and its library uses them to send each call to the ca
 The program's output and exit code are its own.
 If the program stops with an error, Factor prints the error and its call stack, and the script exits with 1.
 
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
 ## Benchmarking
