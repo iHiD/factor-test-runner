@@ -115,7 +115,7 @@ check_build_output "unknown-word" "5: no-such-word"
 echo "unknown-word: a run of a program that was never built"
 run_program 'ok'
 check "unknown-word: run exit code" "${program_exit_code}" 1
-check "unknown-word: calls" "${received}" "$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') "
+check "unknown-word: calls" "${received}" ""
 
 echo "wrong-stack-effect: the build fails and names the line"
 build_program program-tests/wrong-stack-effect
