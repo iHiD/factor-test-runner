@@ -71,7 +71,34 @@ The program inherits them, and its library uses them to send each call to the ca
 The program's output and exit code are its own.
 If the program stops with an error, Factor prints the error and its call stack, and the script exits with 1.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+
+### Tracing the program's lines
+
+Before the build parses `main.factor`, it loads `lib/parser-hook.factor`, which replaces Factor's `(parse-until)` and a few other words of the parser.
+While the parser reads `main.factor`, and no other file, it adds calls to the tracer in `lib/worlds-trace`:
+
+- `<line> worlds-trace:L` before the first word called on each line, and before a line of plain values in a word's body or at the top level.
+  Inside `[ ]` a line of plain values gets no marker, because the quotation can be data, as in `[ 1 2 3 ] sum`.
+- `<line> worlds-trace:R` after a call to one of the program's words, or to a word that takes a quotation, when more code follows on the same line.
+  It tells the tracer that the call has returned to that line.
+  A call at the end of a quotation gets no `R`, so tail calls stay tail calls.
+- `<value> "<name>" <line> worlds-trace:V` after each local bound with `:>` or set with `x!`, and at the start of a `::` word or a `[|` quotation for each parameter, on the line that names them.
+
+Each of these words leaves the stack as it was, so the program computes the same results.
+The saved image holds the traced code, so a run parses nothing.
+
+When the program starts, the tracer opens the pipes through the interop library, so `program_started` comes before every line.
+It then sends `@line_started` for each marker, and `@variable_changed` with the value as Factor prints it.
+It writes to the same stream as the world calls, so events and calls stay in order.
+After 10,000 lines it sends `@lines_stopped` and goes on without sending lines or variables.
+While the build compiles the code, macros can run the markers, and the tracer sends nothing then.
+
+If the traced build fails, the script builds again without the tracer in a new Factor.
+The student then sees Factor's errors for their own code.
+If only the traced build failed, the script leaves a file named `program.untraced`, and `bin/run-program.sh` runs the program without the tracer and leaves `programs.executed_lines` out of `@launched`.
+
+The hook depends on the parser's internals in Factor 0.102, so a Factor upgrade needs `bin/run-program-tests.sh` run again.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

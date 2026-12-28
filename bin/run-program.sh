@@ -22,18 +22,28 @@ if [[ -z "${1:-}" ]]; then
     exit 1
 fi
 
+cd "$1"
+
+features=$'tests.results_per_test\ttests.task_ids\tprograms.stdout'
+if [[ ! -f program.untraced ]]; then
+    features+=$'\tprograms.executed_lines'
+fi
+
 # The program inherits this open end of the calls pipe, so a caller that reads
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
+    printf '@launched\t%s\n' "${features}" >&9
 fi
-
-cd "$1"
 
 if [[ ! -f program.image ]]; then
     echo "program.image is missing. Build the program with bin/build-program.sh first." >&2
     exit 1
 fi
 
-exec factor -i=program.image -e='USING: kernel namespaces ; "program" get-global call( -- )'
+if [[ -f program.untraced ]]; then
+    exec factor -i=program.image -e='USING: kernel namespaces ; "program" get-global call( -- )'
+fi
+
+# The tracer connects to the caller before the program starts.
+exec factor -i=program.image -e='USING: namespaces worlds-trace ; "program" get-global run-program'
