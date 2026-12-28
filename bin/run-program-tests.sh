@@ -87,8 +87,8 @@ check_build_output() {
     fi
 }
 
-launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines')"
-expected_calls="${launched} program_started:0 @line_started:9 @line_started:10 @line_started:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:11 turn_left:11 "
+launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.stdout_per_line')"
+expected_calls="${launched} program_started:0 @line_started:9 $(printf '@stdout_written:9\tStarting\\n') @line_started:10 @line_started:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:11 turn_left:11 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -99,18 +99,18 @@ check "maze: build error output" "$(cat "${work_dir}/build-output")" ""
 rm -r "${work_dir}/program/main.factor" "${work_dir}/program/maze" "${work_dir}/program/interop"
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls}@line_started:12 "
-check "maze, ok: output" "${output}" "Starting Finished "
+check "maze, ok: calls" "${received}" "${expected_calls}@line_started:12 $(printf '@stdout_written:12\tFinished\\n') "
+check "maze, ok: output" "${output}" ""
 check "maze, ok: exit code" "${program_exit_code}" 0
 
 run_program 'done'
 check "maze, done: calls" "${received}" "${expected_calls}"
-check "maze, done: output" "${output}" "Starting "
+check "maze, done: output" "${output}" ""
 check "maze, done: exit code" "${program_exit_code}" 0
 
 run_program 'error\tYou walked into a wall'
 check "maze, error: calls" "${received}" "${expected_calls}"
-check "maze, error: output" "${output}" "Starting "
+check "maze, error: output" "${output}" ""
 check "maze, error: exit code" "${program_exit_code}" 1
 
 echo "lines: words, locals, loops, recursion and quotations used as data"
@@ -118,9 +118,16 @@ build_program program-tests/lines
 check "lines: build exit code" "${build_exit_code}" 0
 run_program 'ok'
 check "lines: exit code" "${program_exit_code}" 0
-check "lines: output" "${output}" "hi 3 6 3 t 3 done "
-# The features in @launched are checked by the maze test.
-grep -v '^@launched' "${work_dir}/received" | diff - program-tests/lines/expected_calls.txt || exit_code=1
+check "lines: output" "${output}" ""
+# The features in @launched are checked by the maze test, and prints by the prints test.
+grep -v '^@launched\|^@stdout_written' "${work_dir}/received" | diff - program-tests/lines/expected_calls.txt || exit_code=1
+
+echo "prints: each print comes with the line that printed it"
+build_program program-tests/prints
+check "prints: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "prints: output" "${output}" ""
+grep -v '^@launched' "${work_dir}/received" | diff - program-tests/prints/expected_calls.txt || exit_code=1
 
 echo "lines: the tracer stops after 10,000 lines, and the program goes on"
 build_program program-tests/line-limit
