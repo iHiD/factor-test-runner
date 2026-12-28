@@ -29,6 +29,13 @@ SYMBOL: worlds-params
 : worlds-mark ( accum n last -- accum last' )
     2dup = [ drop ] [ drop [ suffix! \ L suffix! ] keep ] if ;
 
+! A call made on line ret has returned. If more code follows on the same
+! line, the tracer has to know the line again. Code that follows on a
+! later line starts with its own marker, and a call at the end of a
+! quotation is a tail call, which a marker after it would stop being.
+: worlds-return ( accum ret n -- accum )
+    over = [ suffix! \ R suffix! ] [ drop ] if ;
+
 : worlds-value ( accum local n -- accum )
     [ [ suffix! ] [ name>> suffix! ] bi ] dip suffix! \ V suffix! ;
 
@@ -42,6 +49,9 @@ SYMBOL: worlds-params
         ] if
     ] [ f ] if* ;
 
+! A parsing word that adds nothing, such as a comment, leaves a call
+! that came before it waiting for the next token.
+!
 ! A literal does nothing when it runs, so the line's marker goes before
 ! the first word that is called on that line. In a definition's body or at
 ! the top level, a line of plain values also gets a marker, so a word such
@@ -56,10 +66,6 @@ SYMBOL: worlds-params
     [
         ?scan-datum :> d
         lexer get line>> :> n
-        ret [
-            ret n = d end eq? not and [ n accum push \ R accum push ] when
-            f ret!
-        ] when
         {
             { [ d end eq? ] [ f ] }
             { [ d not ] [ end throw-unexpected-eof ] }
@@ -69,13 +75,14 @@ SYMBOL: worlds-params
                 f worlds-body? [ accum d execute-parsing ] with-variable accum!
                 inst [
                     accum before tail :> added
-                    added [ [ word? ] [ multi-def? ] bi or ] any?
-                    values? added [ quotation? not ] any? and or
-                    n last = not and [
+                    added empty? [
                         before accum shorten
-                        accum n last worlds-mark last! accum!
+                        ret [ accum ret n worlds-return accum! f ret! ] when
+                        added [ [ word? ] [ multi-def? ] bi or ] any?
+                        values? added [ quotation? not ] any? and or
+                        [ accum n last worlds-mark last! accum! ] when
                         added accum push-all
-                    ] when
+                    ] unless
                     accum ?last multi-def? [
                         accum ?last locals>> [ accum swap n worlds-value accum! ] each
                     ] when
@@ -83,6 +90,7 @@ SYMBOL: worlds-params
                 t ] }
             [
                 inst [
+                    ret [ accum ret n worlds-return accum! f ret! ] when
                     accum ?last quotation? :> after-quotation?
                     d word? values? d quotation? not and or
                     [ accum n last worlds-mark last! accum! ] when
