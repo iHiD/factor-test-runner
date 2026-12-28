@@ -119,7 +119,8 @@ check "lines: build exit code" "${build_exit_code}" 0
 run_program 'ok'
 check "lines: exit code" "${program_exit_code}" 0
 check "lines: output" "${output}" "hi 3 6 3 t 3 done "
-diff "${work_dir}/received" program-tests/lines/expected_calls.txt || { exit_code=1; cat "${work_dir}/received"; }
+# The features in @launched are checked by the maze test.
+grep -v '^@launched' "${work_dir}/received" | diff - program-tests/lines/expected_calls.txt || exit_code=1
 
 echo "lines: the tracer stops after 10,000 lines, and the program goes on"
 build_program program-tests/line-limit
