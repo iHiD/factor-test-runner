@@ -71,7 +71,7 @@ The program inherits them, and its library uses them to send each call to the ca
 The program's output and exit code are its own.
 If the program stops with an error, Factor prints the error and its call stack, and the script exits with 1.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
 
 ### Tracing the program's lines
 
@@ -99,6 +99,23 @@ The student then sees Factor's errors for their own code.
 If only the traced build failed, the script leaves a file named `program.untraced`, and `bin/run-program.sh` runs the program without the tracer and leaves `programs.executed_lines` out of `@launched`.
 
 The hook depends on the parser's internals in Factor 0.102, so a Factor upgrade needs `bin/run-program-tests.sh` run again.
+
+### Errors as data
+
+If the build fails, it sends `@error_raised` on the calls pipe as well as printing the error, through `lib/worlds-trace/errors`.
+
+- A parse error has the kind `compile` if Factor can't find a word or finds two with the name, and `syntax` otherwise.
+  It has the line, the error's class as its type (such as `no-word-error` or `unexpected`), Factor's message, and `file`, `start_column` and `raw`.
+  The lexer stops after the token that caused the error, so `start_column` is where that token starts.
+- Each word with a wrong stack effect sends an error with the kind `compile`, the line its definition starts on, the type `effect-error` and Factor's message.
+
+If the program stops with an error, the tracer sends `@error_raised` with the kind `runtime`, the line the tracer is on, the error's class (or the debugger's name for one of the VM's own errors, such as `divide-by-zero-error`) and Factor's message.
+It then sends `@error_frame_added` for each of the program's words on Factor's call stack, innermost first.
+Factor's call stack has no lines, so the parser hook also puts `<line> <word> worlds-trace:C` before each call to one of the program's words that will return, and `<line> worlds-trace:B` after it.
+The innermost frame's line is the error's line, and each other frame's line is the line that `C` recorded for the call into the frame inside it.
+If that call wasn't recorded, as when a word passes the inner word to `each` as its last word, the frame has no line.
+A word that made a tail call has no frame of its own.
+Factor then prints the error as before.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

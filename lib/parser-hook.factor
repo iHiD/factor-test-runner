@@ -1,7 +1,7 @@
 ! Loaded by bin/build-program.sh before it parses main.factor. It replaces
 ! words of Factor's parser, so that the code parsed from main.factor calls
 ! the tracer in worlds-trace. Every other file parses as before.
-USING: accessors arrays combinators fry kernel lexer locals.types
+USING: accessors arrays combinators fry kernel lexer locals.types math
 namespaces quotations sequences source-files vocabs.parser words
 worlds-trace ;
 IN: parser
@@ -33,8 +33,11 @@ SYMBOL: worlds-params
 ! line, the tracer has to know the line again. Code that follows on a
 ! later line starts with its own marker, and a call at the end of a
 ! quotation is a tail call, which a marker after it would stop being.
-: worlds-return ( accum ret n -- accum )
-    over = [ suffix! \ R suffix! ] [ drop ] if ;
+! A call to one of the program's words also told the tracer about the
+! call, with C, so the tracer forgets it with B.
+: worlds-return ( accum ret n call-at -- accum )
+    [ drop suffix! \ worlds-trace:B suffix! ]
+    [ over = [ suffix! \ R suffix! ] [ drop ] if ] if ;
 
 : worlds-value ( accum local n -- accum )
     [ [ suffix! ] [ name>> suffix! ] bi ] dip suffix! \ V suffix! ;
@@ -62,12 +65,15 @@ SYMBOL: worlds-params
     inst end \ ] eq? not and :> values?
     f :> last!
     f :> ret!
+    f :> call-at!
     inst end and [ accum worlds-add-params last! accum! ] when
     [
         ?scan-datum :> d
         lexer get line>> :> n
         {
-            { [ d end eq? ] [ f ] }
+            { [ d end eq? ] [
+                call-at [ dup 3 + accum delete-slice ] when* f
+            ] }
             { [ d not ] [ end throw-unexpected-eof ] }
             { [ d delimiter? ] [ end d unexpected ] }
             { [ d parsing-word? ] [
@@ -77,7 +83,7 @@ SYMBOL: worlds-params
                     accum before tail :> added
                     added empty? [
                         before accum shorten
-                        ret [ accum ret n worlds-return accum! f ret! ] when
+                        ret [ accum ret n call-at worlds-return accum! f ret! f call-at! ] when
                         added [ [ word? ] [ multi-def? ] bi or ] any?
                         values? added [ quotation? not ] any? and or
                         [ accum n last worlds-mark last! accum! ] when
@@ -90,13 +96,16 @@ SYMBOL: worlds-params
                 t ] }
             [
                 inst [
-                    ret [ accum ret n worlds-return accum! f ret! ] when
+                    ret [ accum ret n call-at worlds-return accum! f ret! f call-at! ] when
                     accum ?last quotation? :> after-quotation?
                     d word? values? d quotation? not and or
                     [ accum n last worlds-mark last! accum! ] when
                     d word? [
-                        d vocabulary>> current-vocab name>> =
-                        after-quotation? or [ n ret! ] when
+                        d vocabulary>> current-vocab name>> = [
+                            accum length call-at!
+                            n accum push d <wrapper> accum push \ worlds-trace:C accum push
+                        ] when
+                        call-at after-quotation? or [ n ret! ] when
                     ] when
                 ] when
                 d accum push

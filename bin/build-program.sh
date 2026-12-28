@@ -24,7 +24,7 @@ fi
 lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\n' > "${INTEROP_CALLS}"
 fi
 
 cd "$1"
@@ -61,12 +61,18 @@ rm "${traced_output}" "${traced_errors}"
 # A word with a wrong stack effect doesn't stop parse-file. Factor keeps the
 # error and raises it when the word is called, so the build prints those
 # errors itself, lowest line first.
+# Each error also goes on the calls pipe as data, through lib/worlds-trace/errors.
 # If this build works where the traced one failed, the program runs untraced.
-factor -roots=. -e='
-USING: accessors assocs compiler.errors io kernel memory namespaces parser
-sequences sorting source-files.errors.debugger system ;
-"main.factor" parse-file "program" set-global
+factor -roots=.:"${lib_dir}" -e='
+USING: accessors assocs compiler.errors continuations io kernel memory
+namespaces parser sequences sorting source-files.errors.debugger system
+worlds-trace.errors ;
+[ "main.factor" parse-file ] [ dup send-parse-error rethrow ] recover
+"program" set-global
 compiler-errors get-global values [ line#>> 0 or ] sort-by
-[ error-stream get [ [ error. nl ] each flush ] with-output-stream* 1 exit ] unless-empty
+[
+    dup [ send-compile-error ] each
+    error-stream get [ [ error. nl ] each flush ] with-output-stream* 1 exit
+] unless-empty
 "program.image" save-image'
 touch program.untraced
