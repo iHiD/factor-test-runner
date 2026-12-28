@@ -1,6 +1,8 @@
-USING: arrays environment init inverse io kernel math math.parser
-namespaces prettyprint prettyprint.config sequences splitting
-vocabs words ;
+USING: accessors arrays classes continuations debugger definitions
+environment grouping
+init inverse io io.streams.string kernel math math.parser namespaces
+prettyprint prettyprint.config sequences sequences.generalizations
+splitting vocabs words ;
 IN: worlds-trace
 
 ! The build sets this to main.factor's path while it parses the file, so
@@ -10,6 +12,9 @@ SYMBOL: main-path
 SYMBOL: events
 SYMBOL: current-line
 SYMBOL: lines-sent
+! Each call to one of the program's words that will return to its caller,
+! as the caller's line and the word.
+SYMBOL: calls
 
 CONSTANT: line-limit 10000
 
@@ -50,11 +55,57 @@ CONSTANT: line-limit 10000
         [ "@variable_changed" ] 3dip 4array send
     ] [ 3drop ] if ;
 
+! The program is about to call word from line n.
+: C ( n word -- ) 2array calls get-global push ;
+
+! The call made by the last C has returned to line n.
+: B ( n -- )
+    calls get-global [ pop* ] unless-empty current-line set-global ;
+
 ! inverse's undo reads a quotation's words, so it has to skip the markers.
 \ L 1 [ drop [ ] ] define-pop-inverse
 \ R 1 [ drop [ ] ] define-pop-inverse
+\ B 1 [ drop [ ] ] define-pop-inverse
+\ C 2 [ 2drop [ ] ] define-pop-inverse
 
 : finish ( -- ) events get-global [ stream-flush ] when* ;
+
+: error-text ( error -- str )
+    [ error. ] with-string-writer [ "\n " member? ] trim escape ;
+
+! Factor's own errors are arrays, and the debugger names them.
+: error-name ( error -- str )
+    dup vm-error? [ vm-errors nth first name>> "." ?tail drop ] [ class-of name>> ] if ;
+
+: student-word? ( obj -- ? )
+    dup word? [ where [ first "main.factor" = ] [ f ] if* ] [ drop f ] if ;
+
+! The program's words on the stack when the error was thrown, innermost
+! first. A word that made a tail call has no frame.
+: error-words ( -- words )
+    error-continuation get-global call>> callstack>array
+    3 <groups> [ first ] map [ student-word? ] filter ;
+
+! Each frame's line is the line it called the frame inside it from, which
+! C recorded. If the record names another word, as when a word passed to
+! each makes the call, the line is unknown.
+:: frame-lines ( words -- lines )
+    calls get-global clone :> stack
+    words length <iota> [| i |
+        i zero? [ current-line get-global ] [
+            stack ?last dup [ second i 1 - words nth eq? ] [ drop f ] if
+            [ stack pop first ] [ f ] if
+        ] if
+    ] map ;
+
+: line-text ( n/f -- str ) [ number>string ] [ "" ] if* ;
+
+: send-error ( error -- )
+    [ "@error_raised" "runtime" current-line get-global line-text ] dip
+    [ error-name ] [ error-text ] bi 5 narray send
+    error-words dup frame-lines [
+        line-text "main.factor" rot name>> [ "@error_frame_added" ] 3dip 4array send
+    ] 2each ;
 
 ! The interop library sends program_started on the first world call. The
 ! tracer connects first, so every line comes after program_started, and it
@@ -66,6 +117,7 @@ CONSTANT: line-limit 10000
 
 : run-program ( quot -- )
     0 lines-sent set-global f current-line set-global
+    V{ } clone calls set-global
     connect
     [ finish ] "worlds-trace" add-shutdown-hook
-    call( -- ) finish ;
+    [ call( -- ) ] [ dup send-error finish rethrow ] recover finish ;
