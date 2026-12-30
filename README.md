@@ -75,7 +75,9 @@ If the program stops with an error, Factor prints the error and its call stack, 
 
 ### Tracing the program's lines
 
-Before the build parses `main.factor`, it loads `lib/parser-hook.factor`, which replaces Factor's `(parse-until)` and a few other words of the parser.
+The build parses `main.factor` in `worlds.image`, which the Dockerfile saves next to `factor.image` with `lib/parser-hook.factor` and `lib/worlds-trace` already loaded, so a build doesn't compile them.
+After a change to either, rebuild the Docker image.
+`lib/parser-hook.factor` replaces Factor's `(parse-until)` and a few other words of the parser.
 While the parser reads `main.factor`, and no other file, it adds calls to the tracer in `lib/worlds-trace`:
 
 - `<line> worlds-trace:L` before the first word called on each line, and before a line of plain values in a word's body or at the top level.
