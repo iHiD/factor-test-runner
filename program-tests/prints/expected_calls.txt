@@ -1,0 +1,23 @@
+program_started:0
+@line_started:12
+@stdout_written:12	a\n
+move:12
+@stdout_written:12	b\n
+move:12
+@line_started:13
+@stdout_written:13	no newline
+@line_started:14
+@line_started:9
+@stdout_written:9	adding\n
+@line_started:10
+@stdout_written:14	6\n
+@line_started:15
+@line_started:6
+@stdout_written:6	hi!\n
+@stdout_written:15	there\n
+@line_started:16
+@stdout_written:16	42\titems\n
+@line_started:17
+@stdout_written:17	{ 1 2 }\n
+@line_started:18
+@stdout_written:18	end

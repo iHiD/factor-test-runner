@@ -71,7 +71,7 @@ The program inherits them, and its library uses them to send each call to the ca
 The program's output and exit code are its own.
 If the program stops with an error, Factor prints the error and its call stack, and the script exits with 1.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines`, `programs.structured_errors` and `programs.stdout_per_line`, separated by tabs.
 
 ### Tracing the program's lines
 
@@ -118,6 +118,14 @@ The innermost frame's line is the error's line, and each other frame's line is t
 If that call wasn't recorded, as when a word passes the inner word to `each` as its last word, the frame has no line.
 A word that made a tail call has no frame of its own.
 Factor then prints the error as before.
+
+### Output with its line
+
+The tracer runs the program with its own output stream, so everything the program prints (`print`, `write`, `printf`, `.`) waits in a buffer in place of going to stdout.
+Before the tracer's line changes, it sends what has built up as `@stdout_written` with the line that printed it.
+The parser hook also puts `worlds-trace:S` before each call to the world, which sends the buffer first, so prints and calls stay in order on one line.
+The buffer is also sent when the program ends, and from a shutdown hook when the program exits early, for example through a world's `done` reply.
+An untraced program prints to stdout as before, and `@launched` leaves out `programs.stdout_per_line`.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

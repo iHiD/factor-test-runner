@@ -24,7 +24,7 @@ fi
 lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\tprograms.stdout_per_line\n' > "${INTEROP_CALLS}"
 fi
 
 cd "$1"
@@ -45,6 +45,7 @@ if factor -i="${worlds_image}" -roots=.:"${lib_dir}" -e="
 USING: assocs compiler.errors compiler.tree.propagation.call-effect kernel
 memory namespaces parser sequences system worlds-trace ;
 \"main.factor\" main-path set-global
+t traced? set-global
 \"main.factor\" parse-file \"program\" set-global
 f main-path set-global
 \"program\" get-global cached-effect drop

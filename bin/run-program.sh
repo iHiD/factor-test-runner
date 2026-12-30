@@ -26,7 +26,7 @@ cd "$1"
 
 features=$'tests.results_per_test\ttests.task_ids\tprograms.stdout'
 if [[ ! -f program.untraced ]]; then
-    features+=$'\tprograms.executed_lines'
+    features+=$'\tprograms.executed_lines\tprograms.stdout_per_line'
 fi
 features+=$'\tprograms.structured_errors'
 

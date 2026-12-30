@@ -1,13 +1,16 @@
 USING: accessors arrays classes continuations debugger definitions
-environment grouping
-init inverse io io.streams.string kernel math math.parser namespaces
-prettyprint prettyprint.config sequences sequences.generalizations
-splitting vocabs words ;
+destructors environment grouping init inverse io io.streams.plain
+io.streams.string kernel math math.parser namespaces prettyprint
+prettyprint.config sequences sequences.generalizations splitting
+strings vocabs words ;
 IN: worlds-trace
 
 ! The build sets this to main.factor's path while it parses the file, so
 ! the parser instruments that file and no other.
 SYMBOL: main-path
+
+! The traced build sets this. An untraced program prints to stdout.
+SYMBOL: traced?
 
 SYMBOL: events
 SYMBOL: current-line
@@ -25,6 +28,28 @@ CONSTANT: line-limit 10000
 : send ( fields -- )
     events get-global [ [ "\t" join ] dip stream-print ] [ drop ] if* ;
 
+! The program's output waits here until the line changes, and is then
+! sent with the line that printed it.
+SYMBOL: pending
+
+: send-stdout ( -- )
+    pending get-global [
+        dup empty? [ drop ] [
+            [ "@stdout_written" current-line get-global [ number>string ] [ "" ] if* ] dip
+            >string escape 3array send
+            SBUF" " clone pending set-global
+        ] if
+    ] when* ;
+
+TUPLE: worlds-writer ;
+INSTANCE: worlds-writer plain-writer
+M: worlds-writer stream-element-type drop +character+ ;
+M: worlds-writer stream-write drop pending get-global push-all ;
+M: worlds-writer stream-write1 drop pending get-global push ;
+M: worlds-writer stream-nl drop CHAR: \n pending get-global push ;
+M: worlds-writer stream-flush drop ;
+M: worlds-writer dispose drop ;
+
 ! Macro bodies run while the build compiles, and nothing is sent then,
 ! because events is only set when the program starts.
 : tracing? ( -- ? )
@@ -32,6 +57,7 @@ CONSTANT: line-limit 10000
 
 ! Line n is about to run.
 : L ( n -- )
+    send-stdout
     dup current-line set-global
     tracing? [
         lines-sent [ 1 + ] change-global
@@ -40,7 +66,10 @@ CONSTANT: line-limit 10000
     ] [ drop ] if ;
 
 ! A call has returned into line n.
-: R ( n -- ) current-line set-global ;
+: R ( n -- ) send-stdout current-line set-global ;
+
+! The program is about to call the world, so its output so far goes first.
+: S ( -- ) send-stdout ;
 
 : format-value ( value -- str )
     [
@@ -60,6 +89,7 @@ CONSTANT: line-limit 10000
 
 ! The call made by the last C has returned to line n.
 : B ( n -- )
+    send-stdout
     calls get-global [ pop* ] unless-empty current-line set-global ;
 
 ! inverse's undo reads a quotation's words, so it has to skip the markers.
@@ -68,7 +98,7 @@ CONSTANT: line-limit 10000
 \ B 1 [ drop [ ] ] define-pop-inverse
 \ C 2 [ 2drop [ ] ] define-pop-inverse
 
-: finish ( -- ) events get-global [ stream-flush ] when* ;
+: finish ( -- ) send-stdout events get-global [ stream-flush ] when* ;
 
 : error-text ( error -- str )
     [ error. ] with-string-writer [ "\n " member? ] trim escape ;
@@ -115,9 +145,17 @@ CONSTANT: line-limit 10000
     [ execute( -- ) ] when*
     "calls" "interop" lookup-word [ get-global ] [ f ] if* events set-global ;
 
+! The program's output goes to the tracer's buffer while the tracer has
+! somewhere to send it.
+: (run) ( quot -- )
+    events get-global traced? get-global and [
+        SBUF" " clone pending set-global
+        worlds-writer new [ call( -- ) ] with-output-stream*
+    ] [ call( -- ) ] if ;
+
 : run-program ( quot -- )
     0 lines-sent set-global f current-line set-global
     V{ } clone calls set-global
     connect
     [ finish ] "worlds-trace" add-shutdown-hook
-    [ call( -- ) ] [ dup send-error finish rethrow ] recover finish ;
+    [ (run) ] [ send-stdout dup send-error finish rethrow ] recover finish ;
