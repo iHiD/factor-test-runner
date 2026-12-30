@@ -29,6 +29,10 @@ SYMBOL: worlds-params
 : worlds-mark ( accum n last -- accum last' )
     2dup = [ drop ] [ drop [ suffix! \ L suffix! ] keep ] if ;
 
+! A world's words are parsing words that add a call to interop:exec.
+: worlds-calls-world? ( added -- ? )
+    [ dup word? [ vocabulary>> "interop" = ] [ drop f ] if ] any? ;
+
 ! A call made on line ret has returned. If more code follows on the same
 ! line, the tracer has to know the line again. Code that follows on a
 ! later line starts with its own marker, and a call at the end of a
@@ -81,6 +85,7 @@ SYMBOL: worlds-params
                         added [ [ word? ] [ multi-def? ] bi or ] any?
                         values? added [ quotation? not ] any? and or
                         [ accum n last worlds-mark last! accum! ] when
+                        added worlds-calls-world? [ \ worlds-trace:S accum push ] when
                         added accum push-all
                     ] unless
                     accum ?last multi-def? [
