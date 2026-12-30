@@ -94,8 +94,10 @@ SYMBOL: worlds-params
                     accum ?last quotation? :> after-quotation?
                     d word? values? d quotation? not and or
                     [ accum n last worlds-mark last! accum! ] when
+                    ! A file with no IN: has no current vocabulary, and
+                    ! current-vocab would throw.
                     d word? [
-                        d vocabulary>> current-vocab name>> =
+                        d vocabulary>> manifest get current-vocab>> [ name>> ] [ f ] if* =
                         after-quotation? or [ n ret! ] when
                     ] when
                 ] when

@@ -134,6 +134,13 @@ check "untraced: build exit code" "${build_exit_code}" 0
 run_program 'ok'
 check "untraced: calls" "${received}" "$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') program_started:0 move:6 "
 
+echo "no-vocabulary: a file with no IN: is traced too"
+build_program program-tests/no-vocabulary
+check "no-vocabulary: build exit code" "${build_exit_code}" 0
+check "no-vocabulary: untraced" "$([[ -f "${work_dir}/program/program.untraced" ]] && echo yes || echo no)" no
+run_program 'ok'
+check "no-vocabulary: calls" "${received}" "${launched} program_started:0 @line_started:3 move:3 @line_started:4 move:4 "
+
 echo "unknown-word: the build fails and names the line"
 build_program program-tests/unknown-word
 check "unknown-word: build exit code" "${build_exit_code}" 1
