@@ -59,6 +59,11 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
+    # The program sends its last events as it exits, so the caller gets a moment to read them.
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 "${caller}" 2> /dev/null || break
+        sleep 0.1
+    done
     kill "${caller}" 2> /dev/null
     wait "${caller}" 2> /dev/null
     received=$(tr '\n' ' ' < "${work_dir}/received")
@@ -82,7 +87,8 @@ check_build_output() {
     fi
 }
 
-expected_calls="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') program_started:0 can_move:6 move:7 can_move:6 move:7 can_move:6 turn_left:11 "
+launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines')"
+expected_calls="${launched} program_started:0 @line_started:9 @line_started:10 @line_started:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:11 turn_left:11 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -93,7 +99,7 @@ check "maze: build error output" "$(cat "${work_dir}/build-output")" ""
 rm -r "${work_dir}/program/main.factor" "${work_dir}/program/maze" "${work_dir}/program/interop"
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls}"
+check "maze, ok: calls" "${received}" "${expected_calls}@line_started:12 "
 check "maze, ok: output" "${output}" "Starting Finished "
 check "maze, ok: exit code" "${program_exit_code}" 0
 
@@ -106,6 +112,34 @@ run_program 'error\tYou walked into a wall'
 check "maze, error: calls" "${received}" "${expected_calls}"
 check "maze, error: output" "${output}" "Starting "
 check "maze, error: exit code" "${program_exit_code}" 1
+
+echo "lines: words, locals, loops, recursion and quotations used as data"
+build_program program-tests/lines
+check "lines: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "lines: exit code" "${program_exit_code}" 0
+check "lines: output" "${output}" "hi 3 6 3 t 3 done "
+# The features in @launched are checked by the maze test.
+grep -v '^@launched' "${work_dir}/received" | diff - program-tests/lines/expected_calls.txt || exit_code=1
+
+echo "lines: the tracer stops after 10,000 lines, and the program goes on"
+build_program program-tests/line-limit
+run_program 'ok'
+check "line-limit: lines" "$(grep -c '^@line_started' "${work_dir}/received")" 10000
+check "line-limit: end" "$(tail -n 2 "${work_dir}/received" | tr '\n' ' ')" "@lines_stopped:6 move:8 "
+
+echo "untraced: a build that fails only with the tracer's markers runs untraced"
+build_program program-tests/untraced
+check "untraced: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "untraced: calls" "${received}" "$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') program_started:0 move:6 "
+
+echo "no-vocabulary: a file with no IN: is traced too"
+build_program program-tests/no-vocabulary
+check "no-vocabulary: build exit code" "${build_exit_code}" 0
+check "no-vocabulary: untraced" "$([[ -f "${work_dir}/program/program.untraced" ]] && echo yes || echo no)" no
+run_program 'ok'
+check "no-vocabulary: calls" "${received}" "${launched} program_started:0 @line_started:3 move:3 @line_started:4 move:4 "
 
 echo "unknown-word: the build fails and names the line"
 build_program program-tests/unknown-word
