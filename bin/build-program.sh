@@ -30,8 +30,9 @@ fi
 cd "$1"
 rm -f program.untraced
 
-# The traced build loads lib/parser-hook.factor first, which changes
-# Factor's parser so that the code in main.factor calls the tracer in
+# The traced build starts from worlds.image, saved next to factor.image when
+# the Docker image is built. It has lib/parser-hook.factor loaded, which
+# changes Factor's parser so that the code in main.factor calls the tracer in
 # lib/worlds-trace. If that build fails for any reason, the plain build
 # below runs in a new Factor and reports the student's own errors.
 # The build works out the top-level code's stack effect and saves it with
@@ -39,10 +40,10 @@ rm -f program.untraced
 # and a macro such as undo can run the tracer's words as it does.
 traced_output=$(mktemp)
 traced_errors=$(mktemp)
-if factor -roots=.:"${lib_dir}" -e="
+worlds_image="$(dirname "$(command -v factor)")/worlds.image"
+if factor -i="${worlds_image}" -roots=.:"${lib_dir}" -e="
 USING: assocs compiler.errors compiler.tree.propagation.call-effect kernel
 memory namespaces parser sequences system worlds-trace ;
-\"${lib_dir}/parser-hook.factor\" run-file
 \"main.factor\" main-path set-global
 \"main.factor\" parse-file \"program\" set-global
 f main-path set-global
