@@ -28,6 +28,7 @@ features=$'tests.results_per_test\ttests.task_ids\tprograms.stdout'
 if [[ ! -f program.untraced ]]; then
     features+=$'\tprograms.executed_lines'
 fi
+features+=$'\tprograms.structured_errors'
 
 # The program inherits this open end of the calls pipe, so a caller that reads
 # the pipe until it closes also reads the program's calls.
@@ -41,9 +42,7 @@ if [[ ! -f program.image ]]; then
     exit 1
 fi
 
-if [[ -f program.untraced ]]; then
-    exec factor -i=program.image -e='USING: kernel namespaces ; "program" get-global call( -- )'
-fi
-
-# The tracer connects to the caller before the program starts.
+# The tracer connects to the caller before the program starts, and sends
+# an error that stops the program. An untraced program has no line markers,
+# so it sends no lines, and its errors have no line.
 exec factor -i=program.image -e='USING: namespaces worlds-trace ; "program" get-global run-program'

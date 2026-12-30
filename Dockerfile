@@ -46,12 +46,12 @@ RUN ./factor -e='USING: accessors arrays ascii assocs bit-arrays calendar calend
 # at once. This adds about 5 MB to factor.image.
 RUN ./factor -e='USING: assocs.extras calendar.format calendar.parser combinators.short-circuit.smart english interpolate inverse io.encodings.latin1 io.encodings.strict io.encodings.string io.encodings.utf16 lazy lcs lists lists.lazy math.floating-point math.hashcodes math.matrices math.polynomials math.primes.erato.fast math.primes.factors math.primes.lucas-lehmer math.primes.pollard-rho-brent math.primes.safe math.quaternions sequences.complex sequences.cords sequences.extras sequences.merged sequences.unrolled sequences.windowed shuffle sorting.human sorting.specification sorting.title memory ; save'
 
-# Save a second image for the traced build in bin/build-program.sh, with the
-# tracer (lib/worlds-trace) and the parser hook (lib/parser-hook.factor)
-# already loaded. Loading both from source took about 0.7 s on every build.
-# The test runner and the untraced build keep using factor.image.
+# Save a second image for bin/build-program.sh, with the tracer
+# (lib/worlds-trace), its errors (lib/worlds-trace/errors) and the parser hook
+# (lib/parser-hook.factor) already loaded. Loading them from source took about
+# 0.7 s on every build. The test runner keeps using factor.image.
 COPY lib /opt/test-runner/lib
-RUN ./factor -roots=/opt/test-runner/lib -e='USING: memory parser worlds-trace ; "/opt/test-runner/lib/parser-hook.factor" run-file "worlds.image" save-image'
+RUN ./factor -roots=/opt/test-runner/lib -e='USING: memory parser worlds-trace worlds-trace.errors ; "/opt/test-runner/lib/parser-hook.factor" run-file "worlds.image" save-image'
 
 # Remove files not needed at runtime
 RUN rm -rf .git build vm src misc Factor.app \

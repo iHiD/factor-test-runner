@@ -19,7 +19,8 @@ work_dir=$(mktemp -d)
 build_program() {
     rm -rf "${work_dir}/program"
     cp -r "$1" "${work_dir}/program"
-    bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-stdout" 2> "${work_dir}/build-output"
+    INTEROP_CALLS="${work_dir}/build-events" \
+        bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-stdout" 2> "${work_dir}/build-output"
     build_exit_code=$?
 }
 
@@ -87,7 +88,7 @@ check_build_output() {
     fi
 }
 
-launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines')"
+launched="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors')"
 expected_calls="${launched} program_started:0 @line_started:9 @line_started:10 @line_started:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:7 move:7 @line_started:6 can_move:6 @line_started:11 turn_left:11 "
 
 echo "maze: one build, then three runs of it"
@@ -132,7 +133,20 @@ echo "untraced: a build that fails only with the tracer's markers runs untraced"
 build_program program-tests/untraced
 check "untraced: build exit code" "${build_exit_code}" 0
 run_program 'ok'
-check "untraced: calls" "${received}" "$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') program_started:0 move:6 "
+check "untraced: calls" "${received}" "$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors') program_started:0 move:6 "
+
+# $1: test name
+# $2: the error event the build must send, with its fields joined by commas
+check_build_error() {
+    check "$1: error event" "$(grep '^@error_raised' "${work_dir}/build-events" | tr '\t' ',')" "$2"
+}
+
+echo "no-vocabulary: a file with no IN: is traced too"
+build_program program-tests/no-vocabulary
+check "no-vocabulary: build exit code" "${build_exit_code}" 0
+check "no-vocabulary: untraced" "$([[ -f "${work_dir}/program/program.untraced" ]] && echo yes || echo no)" no
+run_program 'ok'
+check "no-vocabulary: calls" "${received}" "${launched} program_started:0 @line_started:3 move:3 @line_started:4 move:4 "
 
 echo "no-vocabulary: a file with no IN: is traced too"
 build_program program-tests/no-vocabulary
@@ -145,6 +159,12 @@ echo "unknown-word: the build fails and names the line"
 build_program program-tests/unknown-word
 check "unknown-word: build exit code" "${build_exit_code}" 1
 check_build_output "unknown-word" "5: no-such-word"
+check_build_error "unknown-word" "@error_raised,compile,5,no-word-error,No word named 'no-such-word' found in current vocabulary search path,file,main.factor,start_column,1,raw,main.factor\n\n5: no-such-word\n               ^\nNo word named 'no-such-word' found in current vocabulary search path"
+
+echo "syntax-error: the build fails at the token the parser didn't expect"
+build_program program-tests/syntax-error
+check "syntax-error: build exit code" "${build_exit_code}" 1
+check_build_error "syntax-error" "@error_raised,syntax,6,unexpected,Expected ] but got ;,file,main.factor,start_column,1,raw,main.factor\n\n5:     [ \"a\" print\n6: ;\n    ^\nExpected ] but got ;"
 
 echo "unknown-word: a run of a program that was never built"
 run_program 'ok'
@@ -155,6 +175,14 @@ echo "wrong-stack-effect: the build fails and names the line"
 build_program program-tests/wrong-stack-effect
 check "wrong-stack-effect: build exit code" "${build_exit_code}" 1
 check_build_output "wrong-stack-effect" "main.factor: 4"
+check_build_error "wrong-stack-effect" "@error_raised,compile,4,effect-error,Stack effect declaration is wrong\ninferred ( -- x )\ndeclared ( -- ),file,main.factor,raw,main.factor: 4\n\nAsset: one\n\nStack effect declaration is wrong\ninferred ( -- x )\ndeclared ( -- )"
+
+echo "runtime-error: the error comes with its line, type and frames"
+build_program program-tests/runtime-error
+run_program 'ok'
+check "runtime-error: exit code" "${program_exit_code}" 1
+check "runtime-error: output" "${output}" "x "
+check "runtime-error: events" "$(grep '^@error' "${work_dir}/received" | tr '\n\t' ' ,')" "@error_raised:runtime,6,divide-by-zero-error,Division by zero @error_frame_added:6,main.factor,half @error_frame_added:10,main.factor,go "
 
 if [[ ${exit_code} -eq 0 ]]; then
     echo "run-program tests passed"
