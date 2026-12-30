@@ -63,8 +63,11 @@ rm "${traced_output}" "${traced_errors}"
 # error and raises it when the word is called, so the build prints those
 # errors itself, lowest line first.
 # Each error also goes on the calls pipe as data, through lib/worlds-trace/errors.
+# This build starts from worlds.image too, which has that vocabulary loaded.
+# The parser hook in it changes only the file named by main-path, which is
+# unset here, so the student's code parses as Factor parses it.
 # If this build works where the traced one failed, the program runs untraced.
-factor -roots=.:"${lib_dir}" -e='
+factor -i="${worlds_image}" -roots=.:"${lib_dir}" -e='
 USING: accessors assocs compiler.errors continuations io kernel memory
 namespaces parser sequences sorting source-files.errors.debugger system
 worlds-trace.errors ;
